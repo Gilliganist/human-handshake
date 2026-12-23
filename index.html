@@ -1,0 +1,887 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Human Handshake — Dungeon Lobby</title>
+  <style>
+    :root {
+      --bg: #0e1116;
+      --panel: #161b23;
+      --panel-2: #1f2632;
+      --text: #e8ecf3;
+      --muted: #98a3b6;
+      --accent: #e0a32e;
+      --ok: #5cc88a;
+      --warn: #d85a48;
+      --border: #2c3545;
+      --ally: #4c8eda;
+      --ally-bg: rgba(76, 142, 218, 0.09);
+      --horde: #cf4b4b;
+      --horde-bg: rgba(207, 75, 75, 0.09);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
+      background: radial-gradient(circle at top, #151b24 0%, var(--bg) 55%);
+      color: var(--text);
+      padding: 22px;
+      max-width: 1340px;
+      margin-inline: auto;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 14px;
+      margin-bottom: 16px;
+    }
+    h1 { margin: 0; font-size: 1.35rem; letter-spacing: 0.01em; }
+    .header-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      padding: 11px 12px;
+      border-radius: 8px;
+      margin-bottom: 12px;
+    }
+    input, select, button, textarea {
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 7px 10px;
+      font-size: 0.9rem;
+    }
+    button { cursor: pointer; font-weight: 600; transition: border-color 0.15s ease, background 0.15s ease; }
+    button:hover { border-color: var(--accent); }
+    button.primary { background: var(--accent); color: #111; border-color: var(--accent); }
+    button.danger { border-color: var(--warn); color: #ff9c8e; }
+    button.toggle-on { border-color: var(--accent); color: #111; background: var(--accent); }
+    button:disabled { opacity: 0.42; cursor: not-allowed; }
+    .faction-toggle {
+      display: inline-flex;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      overflow: hidden;
+    }
+    .faction-toggle button {
+      border: none;
+      border-radius: 0;
+      padding: 7px 11px;
+      background: var(--panel-2);
+      color: var(--muted);
+    }
+    .faction-toggle button.active.alliance { background: var(--ally); color: #fff; }
+    .faction-toggle button.active.horde { background: var(--horde); color: #fff; }
+    .layout {
+      display: grid;
+      grid-template-columns: 1fr 340px;
+      gap: 16px;
+      align-items: start;
+    }
+    @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+      gap: 14px;
+    }
+    .table-card, .chat-panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .table-card.faction-alliance {
+      border-color: rgba(76, 142, 218, 0.65);
+      background: linear-gradient(180deg, var(--ally-bg) 0%, var(--panel) 48%);
+    }
+    .table-card.faction-horde {
+      border-color: rgba(207, 75, 75, 0.65);
+      background: linear-gradient(180deg, var(--horde-bg) 0%, var(--panel) 48%);
+    }
+    .table-head { display: flex; justify-content: space-between; gap: 8px; align-items: flex-start; }
+    .seats { display: grid; gap: 6px; }
+    .seat {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      background: var(--panel-2);
+      padding: 7px 9px;
+      border-radius: 6px;
+      font-size: 0.85rem;
+    }
+    .seat-role { color: var(--muted); width: 58px; font-weight: 600; flex-shrink: 0; }
+    .seat-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .seat-actions { display: flex; gap: 4px; flex-shrink: 0; }
+    .seat-actions button { padding: 4px 7px; font-size: 0.78rem; }
+    .ban-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+    .ban-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      background: var(--panel-2);
+      border: 1px solid var(--warn);
+      color: #ff9c8e;
+      border-radius: 4px;
+      padding: 2px 6px;
+    }
+    .ban-chip button {
+      padding: 0 4px;
+      font-size: 0.72rem;
+      border: none;
+      background: transparent;
+      color: var(--text);
+    }
+    .macro-box {
+      width: 100%;
+      min-height: 58px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.8rem;
+      resize: vertical;
+    }
+    .chat-panel {
+      position: sticky;
+      top: 16px;
+      height: calc(100vh - 180px);
+      min-height: 420px;
+    }
+    .chat-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .chat-tab {
+      font-size: 0.82rem;
+      padding: 6px 8px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      color: var(--muted);
+    }
+    .chat-tab.active {
+      border-color: var(--accent);
+      color: var(--text);
+      font-weight: 700;
+    }
+    .chat-log {
+      flex: 1;
+      overflow-y: auto;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      font-size: 0.85rem;
+    }
+    .chat-msg { line-height: 1.35; word-wrap: break-word; }
+    .chat-author { color: var(--accent); font-weight: 700; margin-right: 4px; }
+    .chat-time { color: var(--muted); font-size: 0.72rem; margin-left: 6px; }
+    .chat-form { display: flex; gap: 6px; }
+    .chat-form input { flex: 1; min-width: 0; }
+    .status { font-size: 0.85rem; width: 100%; min-height: 1.1em; }
+    .status.err { color: #ff9c8e; }
+    .status.ok { color: var(--ok); }
+    .muted { color: var(--muted); font-size: 0.85rem; }
+    .empty-state {
+      background: var(--panel);
+      border: 1px dashed var(--border);
+      border-radius: 8px;
+      padding: 24px;
+      text-align: center;
+      color: var(--muted);
+      grid-column: 1 / -1;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Human Handshake</h1>
+    <div class="header-controls">
+      <button type="button" id="quickSearchBtn" title="Include parties outside your level range">Show All</button>
+      <button type="button" id="resetDemo">Reset Local Roster</button>
+    </div>
+  </header>
+
+  <section class="bar">
+    <input id="charFirst" placeholder="First Name" style="width:125px;" />
+    <input id="charLast" placeholder="Last Name" style="width:125px;" />
+    <div class="faction-toggle" role="group" aria-label="Character Faction">
+      <button type="button" id="factionAlliance" class="alliance active">Alliance</button>
+      <button type="button" id="factionHorde" class="horde">Horde</button>
+    </div>
+    <select id="realmSelect" title="Realm type">
+      <option value="PvP">PvP</option>
+      <option value="Normal">Normal</option>
+      <option value="RP">RP</option>
+    </select>
+    <select id="charClass">
+      <option>Warrior</option><option>Paladin</option><option>Hunter</option>
+      <option>Rogue</option><option>Priest</option><option>Shaman</option>
+      <option>Mage</option><option>Warlock</option><option>Druid</option>
+    </select>
+    <input id="charLevel" type="number" min="1" max="60" placeholder="Lvl" style="width:70px;" />
+    <button type="button" class="primary" id="saveChar">Set Character</button>
+    <select id="activeCharSelect" style="margin-left:auto;" title="Active character"></select>
+    <div id="statusMsg" class="status"></div>
+  </section>
+
+  <section class="bar">
+    <select id="dungeonSelect" title="Dungeon or wing"></select>
+    <select id="roleSelect" title="Your starting role">
+      <option value="Tank">Tank</option>
+      <option value="Healer">Healer</option>
+      <option value="DPS">DPS</option>
+    </select>
+    <select id="intentSelect">
+      <option>Quest Run</option>
+      <option>Full Clear</option>
+      <option>Chill</option>
+    </select>
+    <button type="button" class="primary" id="createTable">Open Party</button>
+  </section>
+
+  <div class="layout">
+    <main id="tablesGrid" class="grid"></main>
+
+    <aside class="chat-panel">
+      <div>
+        <strong>Lobby Chat</strong>
+        <div class="muted" id="chatSubtitle">General room</div>
+      </div>
+      <div class="chat-tabs">
+        <button type="button" id="tabGlobal" class="chat-tab active">Global Lobby</button>
+        <button type="button" id="tabParty" class="chat-tab">Party Chat</button>
+      </div>
+      <div id="chatLog" class="chat-log"></div>
+      <form id="chatForm" class="chat-form">
+        <input id="chatInput" placeholder="Message global lobby..." autocomplete="off" />
+        <button id="chatSendBtn" class="primary" type="submit">Send</button>
+      </form>
+    </aside>
+  </div>
+
+  <script>
+    const DUNGEONS = [
+      { name: "Hall of Thanes", min: 13, max: 18 },
+      { name: "Ragefire Chasm", min: 13, max: 18 },
+      { name: "Ruins of Lordaeron", min: 15, max: 20 },
+      { name: "Wailing Caverns", min: 17, max: 24 },
+      { name: "The Deadmines", min: 17, max: 26 },
+      { name: "Shadowfang Keep", min: 22, max: 30 },
+      { name: "Excavation Site", min: 24, max: 29 },
+      { name: "Blackfathom Deeps", min: 24, max: 32 },
+      { name: "The Stockade", min: 24, max: 32 },
+      { name: "Scarlet Monastery: Graveyard", min: 26, max: 36 },
+      { name: "City of Dalaran", min: 28, max: 33 },
+      { name: "Gnomeregan", min: 29, max: 38 },
+      { name: "Razorfen Kraul", min: 29, max: 38 },
+      { name: "Scarlet Monastery: Library", min: 29, max: 39 },
+      { name: "Scarlet Monastery: Armory", min: 32, max: 42 },
+      { name: "The Drowned City", min: 35, max: 40 },
+      { name: "Scarlet Monastery: Cathedral", min: 35, max: 45 },
+      { name: "Razorfen Downs", min: 37, max: 46 },
+      { name: "Krol'dok Stronghold", min: 40, max: 45 },
+      { name: "Uldaman", min: 41, max: 51 },
+      { name: "Zul'Farrak", min: 44, max: 54 },
+      { name: "Maraudon", min: 46, max: 55 },
+      { name: "Alcaz Prison", min: 48, max: 53 },
+      { name: "Sunken Temple", min: 50, max: 60 },
+      { name: "Blackrock Depths", min: 52, max: 60 },
+      { name: "Dire Maul (multiple wings)", min: 54, max: 60 },
+      { name: "Blackmaw Hold", min: 55, max: 60 },
+      { name: "Lower Blackrock Spire", min: 55, max: 60 },
+      { name: "Scholomance", min: 58, max: 60 },
+      { name: "Shaper's Terrace", min: 58, max: 60 },
+      { name: "Stratholme (multiple gates)", min: 58, max: 60 },
+      { name: "Upper Blackrock Spire", min: 59, max: 60 }
+    ];
+    const ROLES = ["Tank", "Healer", "DPS", "DPS", "DPS"];
+    const LOCAL_KEY = "hh_local_roster_v1";
+    const FIREBASE_ROOM_URL = "https://human-handshake-default-rtdb.firebaseio.com/rooms/default.json";
+    const POLL_MS = 2500;
+    const MAX_CHAT_PER_CHANNEL = 100;
+
+    const DEFAULT_LOCAL = {
+      draftFaction: "Horde",
+      quickLevelSearch: false,
+      roster: [
+        { first: "Kronk", last: "Werks", name: "Kronk Werks", faction: "Horde", realm: "PvP", cls: "Warrior", level: 42 },
+        { first: "Maren", last: "Vane", name: "Maren Vane", faction: "Alliance", realm: "PvP", cls: "Priest", level: 43 }
+      ],
+      activeName: "Kronk Werks",
+      chatMode: "global"
+    };
+
+    const DEFAULT_ROOM = {
+      tables: [
+        {
+          id: "t1",
+          dungeon: "Razorfen Downs",
+          faction: "Alliance",
+          realm: "PvP",
+          intent: "Quest Run",
+          hostName: "Maren Vane",
+          banned: [],
+          seats: [
+            { role: "Tank", state: "open", player: null },
+            { role: "Healer", state: "seated", player: { first: "Maren", last: "Vane", name: "Maren Vane", faction: "Alliance", realm: "PvP", cls: "Priest", level: 43 } },
+            { role: "DPS", state: "open", player: null },
+            { role: "DPS", state: "reserved", player: null },
+            { role: "DPS", state: "open", player: null }
+          ],
+          macro: ""
+        }
+      ],
+      chats: {
+        global: [
+          { author: "Maren Vane", faction: "Alliance", cls: "Priest", text: "LF1M Tank + 2 DPS for RFD quest run. Holding 1 DPS spot for a guildie.", time: "20:05" }
+        ],
+        t1: [
+          { author: "Maren Vane", faction: "Alliance", cls: "Priest", text: "Party chat is open — let me know if you need the escort quest.", time: "20:06" }
+        ]
+      }
+    };
+
+    function clone(obj) { return JSON.parse(JSON.stringify(obj)); }
+
+    let localState = (() => {
+      try {
+        const raw = localStorage.getItem(LOCAL_KEY);
+        if (!raw) return clone(DEFAULT_LOCAL);
+        const p = JSON.parse(raw);
+        return {
+          ...clone(DEFAULT_LOCAL),
+          ...p,
+          quickLevelSearch: Boolean(p.quickLevelSearch ?? p.showAll ?? false),
+          roster: Array.isArray(p.roster) && p.roster.length ? p.roster : clone(DEFAULT_LOCAL).roster
+        };
+      } catch {
+        return clone(DEFAULT_LOCAL);
+      }
+    })();
+
+    let roomState = clone(DEFAULT_ROOM);
+    let lastRoomSignature = "";
+    let isSaving = false;
+
+    const channel = ("BroadcastChannel" in window) ? new BroadcastChannel("hh_room_fallback") : null;
+    if (channel) {
+      channel.onmessage = ev => {
+        if (ev.data && ev.data.type === "room" && ev.data.room) {
+          applyIncomingRoom(ev.data.room, false);
+        }
+      };
+    }
+
+    function saveLocal() {
+      try { localStorage.setItem(LOCAL_KEY, JSON.stringify(localState)); } catch {}
+    }
+    function setStatus(text, isErr = false) {
+      const el = document.getElementById("statusMsg");
+      el.textContent = text || "";
+      el.className = "status " + (text ? (isErr ? "err" : "ok") : "");
+    }
+    function esc(s) {
+      return String(s ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+    function normName(n) { return String(n || "").trim().replace(/\s+/g, " ").toLowerCase(); }
+    function getDungeon(name) { return DUNGEONS.find(d => d.name === name) || DUNGEONS[0]; }
+    function getActive() {
+      return localState.roster.find(r => normName(r.name) === normName(localState.activeName)) || localState.roster[0] || null;
+    }
+    function findActiveTable(name) {
+      const target = normName(name);
+      return (roomState.tables || []).find(t => (t.seats || []).some(s => s.player && normName(s.player.name) === target)) || null;
+    }
+    function isBanned(t, name) {
+      const target = normName(name);
+      return Array.isArray(t.banned) && t.banned.some(b => normName(b) === target);
+    }
+    function levelFit(level, d, buffer = 3) {
+      if (typeof level !== "number") return { tag: null, near: true };
+      if (level < d.min) return { tag: `Under ${d.min}`, near: level >= d.min - buffer };
+      if (level > d.max) return { tag: `Over ${d.max}`, near: level <= d.max + buffer };
+      return { tag: null, near: true };
+    }
+    function nowTime() { return new Date().toTimeString().slice(0, 5); }
+
+    function normalizeRoom(raw) {
+      const tables = Array.isArray(raw && raw.tables) ? raw.tables : [];
+      const chats = (raw && raw.chats && typeof raw.chats === "object") ? raw.chats : {};
+      const cleanChats = { global: Array.isArray(chats.global) ? chats.global.slice(-MAX_CHAT_PER_CHANNEL) : [] };
+      const keptTables = [];
+      tables.forEach(t => {
+        if (!t || !Array.isArray(t.seats)) return;
+        const seatedCount = t.seats.filter(s => s.state === "seated" && s.player).length;
+        if (seatedCount > 0) {
+          keptTables.push({ ...t, banned: Array.isArray(t.banned) ? t.banned : [] });
+          if (Array.isArray(chats[t.id])) cleanChats[t.id] = chats[t.id].slice(-MAX_CHAT_PER_CHANNEL);
+        }
+      });
+      return { tables: keptTables, chats: cleanChats };
+    }
+
+    function applyIncomingRoom(raw, shouldRender = true) {
+      const next = normalizeRoom(raw);
+      const sig = JSON.stringify(next);
+      if (sig === lastRoomSignature) return;
+      lastRoomSignature = sig;
+      roomState = next;
+      if (shouldRender) render();
+    }
+
+    async function pullRoom(seedIfEmpty = false) {
+      if (isSaving) return;
+      try {
+        const res = await fetch(FIREBASE_ROOM_URL, { cache: "no-store" });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        if (data === null && seedIfEmpty) {
+          await pushRoom(DEFAULT_ROOM);
+          return;
+        }
+        applyIncomingRoom(data || DEFAULT_ROOM, true);
+      } catch {
+        // Keep silent on background poll failure; local cache remains rendered.
+      }
+    }
+
+    async function pushRoom(nextRoom = roomState) {
+      const normalized = normalizeRoom(nextRoom);
+      roomState = normalized;
+      lastRoomSignature = JSON.stringify(normalized);
+      if (channel) channel.postMessage({ type: "room", room: normalized });
+
+      isSaving = true;
+      try {
+        const res = await fetch(FIREBASE_ROOM_URL, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(normalized)
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      } catch (err) {
+        setStatus("Could not save to Firebase: " + err.message, true);
+      } finally {
+        isSaving = false;
+      }
+    }
+
+    function renderControls() {
+      const active = getActive();
+      document.getElementById("factionAlliance").classList.toggle("active", localState.draftFaction === "Alliance");
+      document.getElementById("factionHorde").classList.toggle("active", localState.draftFaction === "Horde");
+
+      const qsBtn = document.getElementById("quickSearchBtn");
+      qsBtn.disabled = !active;
+      const qsOn = Boolean(active && localState.quickLevelSearch);
+      qsBtn.classList.toggle("toggle-on", qsOn);
+      qsBtn.textContent = qsOn ? "Show All: ON" : "Show All";
+    }
+
+    function renderSelects() {
+      const dSel = document.getElementById("dungeonSelect");
+      const prevDungeon = dSel.value;
+      if (dSel.options.length !== DUNGEONS.length) {
+        dSel.innerHTML = "";
+        DUNGEONS.forEach(d => {
+          const o = document.createElement("option");
+          o.value = d.name;
+          o.textContent = `${d.name} (${d.min}–${d.max})`;
+          dSel.appendChild(o);
+        });
+      }
+      if (prevDungeon && DUNGEONS.some(d => d.name === prevDungeon)) dSel.value = prevDungeon;
+
+      const cSel = document.getElementById("activeCharSelect");
+      cSel.innerHTML = "";
+      localState.roster.forEach(r => {
+        const o = document.createElement("option");
+        o.value = r.name;
+        const fac = r.faction === "Horde" ? "H" : "A";
+        const realm = r.realm || "PvP";
+        o.textContent = `[${fac}/${realm}] ${r.name} (Lvl ${r.level} ${r.cls})`;
+        if (normName(r.name) === normName(localState.activeName)) o.selected = true;
+        cSel.appendChild(o);
+      });
+    }
+
+    function renderTables() {
+      const grid = document.getElementById("tablesGrid");
+      const active = getActive();
+      const myTable = active ? findActiveTable(active.name) : null;
+      grid.innerHTML = "";
+
+      const visible = (roomState.tables || []).filter(t => {
+        if (!active) return true;
+        if (myTable && myTable.id === t.id) return true;
+        if (t.faction !== (active.faction || "Alliance")) return false;
+        if ((t.realm || "PvP") !== (active.realm || "PvP")) return false;
+        return localState.quickLevelSearch || levelFit(active.level, getDungeon(t.dungeon)).near;
+      });
+
+      if (!visible.length) {
+        grid.innerHTML = `<div class="empty-state">No open parties match the current filters.</div>`;
+        return;
+      }
+
+      visible.forEach(t => {
+        if (!Array.isArray(t.banned)) t.banned = [];
+        const faction = t.faction === "Horde" ? "Horde" : "Alliance";
+        const d = getDungeon(t.dungeon);
+        const card = document.createElement("article");
+        card.className = `table-card faction-${faction.toLowerCase()}`;
+        const isHost = active && normName(t.hostName) === normName(active.name);
+        const seatedHere = active && myTable && myTable.id === t.id;
+        const alreadySeatedElsewhere = Boolean(myTable && !seatedHere);
+        const bannedHere = active && isBanned(t, active.name);
+        const factionMismatch = active && (active.faction || "Alliance") !== faction;
+        const seatedCount = t.seats.filter(s => s.state === "seated").length;
+
+        card.innerHTML = `
+          <div class="table-head">
+            <div>
+              <strong>${esc(t.dungeon)}</strong> <span class="muted">(${d.min}–${d.max})</span>
+              <div class="muted">${esc(t.intent)} · Host: ${esc(t.hostName)}</div>
+            </div>
+          </div>
+        `;
+
+        const seatsEl = document.createElement("div");
+        seatsEl.className = "seats";
+
+        t.seats.forEach(s => {
+          const row = document.createElement("div");
+          row.className = "seat";
+          const isMe = active && s.state === "seated" && s.player && normName(s.player.name) === normName(active.name);
+          const isSeatHost = s.state === "seated" && s.player && normName(s.player.name) === normName(t.hostName);
+
+          const label = s.state === "reserved" ? "Reserved (Off-Lobby)"
+            : s.state === "seated" && s.player ? `${esc(s.player.name)} (Lvl ${s.player.level} ${esc(s.player.cls)})`
+            : "Open";
+
+          const actions = document.createElement("div");
+          actions.className = "seat-actions";
+
+          if (s.state === "open" && !seatedHere && !alreadySeatedElsewhere && !bannedHere) {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.textContent = factionMismatch ? faction : "Sit";
+            btn.disabled = !active || factionMismatch;
+            btn.onclick = async () => {
+              s.state = "seated";
+              s.player = { ...active };
+              localState.chatMode = "party";
+              saveLocal(); setStatus(""); render();
+              await pushRoom();
+            };
+            actions.appendChild(btn);
+          }
+
+          if (isMe) {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.textContent = "Stand";
+            btn.onclick = async () => {
+              s.state = "open";
+              s.player = null;
+              if (!findActiveTable(active.name)) localState.chatMode = "global";
+              saveLocal(); render();
+              await pushRoom();
+            };
+            actions.appendChild(btn);
+          }
+
+          if (isHost && s.state !== "seated") {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.textContent = s.state === "reserved" ? "Unreserve" : "Reserve";
+            btn.onclick = async () => {
+              s.state = s.state === "reserved" ? "open" : "reserved";
+              render(); await pushRoom();
+            };
+            actions.appendChild(btn);
+          }
+
+          if (isHost && s.state === "seated" && !isSeatHost) {
+            const bootBtn = document.createElement("button");
+            bootBtn.type = "button";
+            bootBtn.textContent = "Boot";
+            bootBtn.onclick = async () => {
+              s.state = "open";
+              s.player = null;
+              render(); await pushRoom();
+            };
+            actions.appendChild(bootBtn);
+
+            const banBtn = document.createElement("button");
+            banBtn.type = "button";
+            banBtn.className = "danger";
+            banBtn.textContent = "Ban";
+            banBtn.onclick = async () => {
+              const kickedName = s.player.name;
+              if (!isBanned(t, kickedName)) t.banned.push(kickedName);
+              s.state = "open";
+              s.player = null;
+              render(); await pushRoom();
+            };
+            actions.appendChild(banBtn);
+          }
+
+          row.innerHTML = `<span class="seat-role">${esc(s.role)}</span><span class="seat-label">${label}</span>`;
+          row.appendChild(actions);
+          seatsEl.appendChild(row);
+        });
+
+        card.appendChild(seatsEl);
+
+        if (t.banned.length) {
+          const banStrip = document.createElement("div");
+          banStrip.className = "ban-strip";
+          banStrip.innerHTML = `<span>Banned:</span>`;
+          t.banned.forEach(name => {
+            const chip = document.createElement("span");
+            chip.className = "ban-chip";
+            chip.textContent = name;
+            if (isHost) {
+              const x = document.createElement("button");
+              x.type = "button";
+              x.title = "Unban";
+              x.textContent = "×";
+              x.onclick = async () => {
+                t.banned = t.banned.filter(b => normName(b) !== normName(name));
+                render(); await pushRoom();
+              };
+              chip.appendChild(x);
+            }
+            banStrip.appendChild(chip);
+          });
+          card.appendChild(banStrip);
+        }
+
+        if (isHost) {
+          const closeBtn = document.createElement("button");
+          closeBtn.type = "button";
+          closeBtn.className = "danger";
+          closeBtn.textContent = "Close Party";
+          closeBtn.onclick = async () => {
+            roomState.tables = roomState.tables.filter(x => x.id !== t.id);
+            delete roomState.chats[t.id];
+            localState.chatMode = "global";
+            saveLocal(); setStatus("Party closed."); render();
+            await pushRoom();
+          };
+          card.appendChild(closeBtn);
+        }
+
+        const genBtn = document.createElement("button");
+        genBtn.type = "button";
+        genBtn.className = "primary";
+        genBtn.textContent = `Generate Invite Script (${seatedCount} seated)`;
+        genBtn.disabled = seatedCount === 0;
+        genBtn.onclick = () => {
+          const targets = t.seats
+            .filter(s => s.state === "seated" && s.player && normName(s.player.name) !== normName(t.hostName))
+            .map(s => String(s.player.name || "").trim().replace(/\s+/g, " "));
+          t.macro = targets.length
+            ? `/run for _,n in ipairs({${targets.map(n => `"${n.replace(/"/g, '\\"')}"`).join(",")}}) do C_PartyInfo.InviteUnit(n) end`
+            : "-- Only host seated; invite remaining players in-game.";
+          render();
+        };
+        card.appendChild(genBtn);
+
+        if (t.macro) {
+          const ta = document.createElement("textarea");
+          ta.className = "macro-box";
+          ta.readOnly = true;
+          ta.value = t.macro;
+          card.appendChild(ta);
+        }
+
+        grid.appendChild(card);
+      });
+    }
+
+    function renderChat() {
+      const tabGlobal = document.getElementById("tabGlobal");
+      const tabParty = document.getElementById("tabParty");
+      const logEl = document.getElementById("chatLog");
+      const subEl = document.getElementById("chatSubtitle");
+      const inputEl = document.getElementById("chatInput");
+      const sendBtn = document.getElementById("chatSendBtn");
+
+      const active = getActive();
+      const myTable = active ? findActiveTable(active.name) : null;
+      if (localState.chatMode === "party" && !myTable) localState.chatMode = "global";
+
+      tabGlobal.className = "chat-tab" + (localState.chatMode === "global" ? " active" : "");
+      tabParty.className = "chat-tab" + (localState.chatMode === "party" ? " active" : "");
+      tabParty.disabled = !myTable;
+      tabParty.textContent = myTable ? `Party Chat (${myTable.dungeon})` : "Party Chat";
+
+      const channelKey = localState.chatMode === "party" && myTable ? myTable.id : "global";
+      subEl.textContent = localState.chatMode === "party" && myTable
+        ? `${myTable.dungeon} · ${myTable.faction} · ${myTable.realm || "PvP"} · Host: ${myTable.hostName}`
+        : "General LFG room";
+      inputEl.placeholder = localState.chatMode === "party" && myTable
+        ? `Message ${myTable.dungeon} party...`
+        : "Message global lobby...";
+      inputEl.disabled = !active;
+      sendBtn.disabled = !active;
+
+      const msgs = (roomState.chats && roomState.chats[channelKey]) || [];
+      logEl.innerHTML = "";
+      if (!msgs.length) {
+        logEl.innerHTML = `<div class="muted">No messages yet.</div>`;
+      } else {
+        msgs.forEach(m => {
+          const div = document.createElement("div");
+          div.className = "chat-msg";
+          const tag = m.faction === "Horde" ? "H" : "A";
+          div.innerHTML = `<span class="chat-author">[${tag}] ${esc(m.author)}</span><span class="muted">(${esc(m.cls)})</span>: ${esc(m.text)}<span class="chat-time">${esc(m.time)}</span>`;
+          logEl.appendChild(div);
+        });
+      }
+      logEl.scrollTop = logEl.scrollHeight;
+    }
+
+    function render() {
+      try {
+        renderSelects();
+        renderControls();
+        renderTables();
+        renderChat();
+      } catch (err) {
+        setStatus("Render error: " + (err && err.message ? err.message : String(err)), true);
+      }
+    }
+
+    document.getElementById("quickSearchBtn").onclick = () => {
+      if (!getActive()) return;
+      localState.quickLevelSearch = !localState.quickLevelSearch;
+      saveLocal(); renderControls(); renderTables();
+    };
+    document.getElementById("factionAlliance").onclick = () => { localState.draftFaction = "Alliance"; saveLocal(); renderControls(); };
+    document.getElementById("factionHorde").onclick = () => { localState.draftFaction = "Horde"; saveLocal(); renderControls(); };
+
+    document.getElementById("tabGlobal").onclick = () => { localState.chatMode = "global"; saveLocal(); renderChat(); };
+    document.getElementById("tabParty").onclick = () => { localState.chatMode = "party"; saveLocal(); renderChat(); };
+
+    document.getElementById("chatForm").onsubmit = async e => {
+      e.preventDefault();
+      const input = document.getElementById("chatInput");
+      const text = input.value.trim().slice(0, 300);
+      const active = getActive();
+      if (!text || !active) return;
+      const myTable = findActiveTable(active.name);
+      const channelKey = localState.chatMode === "party" && myTable ? myTable.id : "global";
+      if (!roomState.chats) roomState.chats = {};
+      if (!Array.isArray(roomState.chats[channelKey])) roomState.chats[channelKey] = [];
+      roomState.chats[channelKey].push({
+        author: active.name,
+        faction: active.faction || "Alliance",
+        cls: active.cls,
+        text,
+        time: nowTime()
+      });
+      roomState.chats[channelKey] = roomState.chats[channelKey].slice(-MAX_CHAT_PER_CHANNEL);
+      input.value = "";
+      renderChat();
+      await pushRoom();
+    };
+
+    document.getElementById("saveChar").onclick = async () => {
+      const first = document.getElementById("charFirst").value.trim().replace(/\s+/g, " ");
+      const last = document.getElementById("charLast").value.trim().replace(/\s+/g, " ");
+      const cls = document.getElementById("charClass").value;
+      const realm = document.getElementById("realmSelect").value;
+      const level = Number(document.getElementById("charLevel").value);
+      if (!first || !last || !Number.isInteger(level) || level < 1 || level > 60) {
+        setStatus("Enter First Name, Last Name, and a level (1–60).", true);
+        return;
+      }
+      const name = `${first} ${last}`;
+      const faction = localState.draftFaction || "Horde";
+      const rec = { first, last, name, faction, realm, cls, level };
+      const i = localState.roster.findIndex(r => normName(r.name) === normName(name));
+      if (i >= 0) localState.roster[i] = rec; else localState.roster.push(rec);
+      localState.activeName = name;
+      saveLocal();
+
+      let updatedRoom = false;
+      (roomState.tables || []).forEach(t => (t.seats || []).forEach(s => {
+        if (s.player && normName(s.player.name) === normName(name)) {
+          s.player = { ...rec };
+          updatedRoom = true;
+        }
+      }));
+      setStatus(`${name} set.`);
+      render();
+      if (updatedRoom) await pushRoom();
+    };
+
+    document.getElementById("activeCharSelect").onchange = e => {
+      localState.activeName = e.target.value;
+      saveLocal(); setStatus(""); render();
+    };
+
+    document.getElementById("createTable").onclick = async () => {
+      const active = getActive();
+      if (!active) { setStatus("Set a character first.", true); return; }
+      if (findActiveTable(active.name)) { setStatus("That character is already in a party. Stand or close it first.", true); return; }
+      const role = document.getElementById("roleSelect").value;
+      const seats = ROLES.map(r => ({ role: r, state: "open", player: null }));
+      const seat = seats.find(x => x.role === role);
+      seat.state = "seated";
+      seat.player = { ...active };
+      const id = "t" + Date.now();
+      roomState.tables.push({
+        id,
+        dungeon: document.getElementById("dungeonSelect").value,
+        faction: active.faction || "Alliance",
+        realm: active.realm || "PvP",
+        intent: document.getElementById("intentSelect").value,
+        hostName: active.name,
+        banned: [],
+        seats,
+        macro: ""
+      });
+      roomState.chats[id] = [];
+      localState.chatMode = "party";
+      saveLocal(); setStatus("Party opened."); render();
+      await pushRoom();
+    };
+
+    document.getElementById("resetDemo").onclick = () => {
+      localState = clone(DEFAULT_LOCAL);
+      saveLocal(); setStatus("Local roster reset."); render();
+    };
+
+    render();
+    pullRoom(true);
+    setInterval(() => pullRoom(false), POLL_MS);
+  </script>
+</body>
+</html>
